@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced POS System Prototype</title>
+    <style>
+        /* --- CSS STYLES --- */
+        :root {
+            --primary-color: #3b82f6; /* Blue */
+            --danger-color: #ef4444; /* Red */
+            --success-color: #10b981; /* Green */
+            --bg-color: #f3f4f6;
+            --sidebar-width: 380px;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background-color: var(--bg-color);
+            overflow: hidden;
+        }
+
+        /* --- LAYOUT --- */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            background: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .view-toggle button {
+            padding: 8px 16px;
+            border: 1px solid #ccc;
+            background: #fff;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        .view-toggle button.active {
+            background-color: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        /* --- POS VIEW (Cashier) --- */
+        #pos-view {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .product-section {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .category-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab {
+            padding: 8px 20px;
+            background: white;
+            border-radius: 20px;
+            cursor: pointer;
+            border: 1px solid #ddd;
+        }
+        .tab.active { background-color: var(--primary-color); color: white; border-color: var(--primary-color); }
+
+        .product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 15px;
+        }
+
+        .product-card {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: 0.2s;
+            position: relative;
+        }
+
+        .product-card:hover { transform: translateY(-3px); border: 1px solid var(--primary-color); }
+        .product-card.out-of-stock { opacity: 0.6; pointer-events: none; }
+        
+        .stock-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 11px;
+            background: #eee;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .cart-section {
+            width: var(--sidebar-width);
+            background: white;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid #ddd;
+        }
+
+        .cart-items { flex: 1; overflow-y: auto; padding: 10px; }
+        .cart-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #f0f0f0; }
+        .cart-summary { padding: 20px; background: #f9fafb; border-top: 1px solid #ddd; }
+        .checkout-btn { width: 100%; padding: 15px; background-color: var(--success-color); color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; }
+
+        /* --- ADMIN VIEW (Manager) --- */
+        #admin-view {
+            display: none; /* Hidden by default */
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .dashboard-cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            text-align: center;
+        }
+
+        .stat-number { font-size: 24px; font-weight: bold; color: var(--primary-color); margin-top: 5px; }
+
+        .admin-panel-section {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+        th { background-color: #f8f9fa; }
+
+        .form-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        input, select { padding: 8px; border: 1px solid #ddd; border-radius: 4px; flex: 1; }
+        .btn-add { background: var(--primary-color); color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+        .btn-delete { background: var(--danger-color); color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+
+        /* Toast Notification */
+        #toast { visibility: hidden; min-width: 250px; background-color: #333; color: #fff; text-align: center; border-radius: 4px; padding: 16px; position: fixed; z-index: 1; left: 50%; bottom: 30px; transform: translateX(-50%); }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+
+    </style>
+</head>
+<body>
+
+    <div class="main-content">
+        <div class="top-bar">
+            <h2>🛍️ QuickPOS System</h2>
+            <div class="view-toggle">
+                <button id="btn-pos" class="active" onclick="switchView('pos')">🖥️ Cashier (POS)</button>
+                <button id="btn-admin" onclick="switchView('admin')">📊 Admin & Stock</button>
+            </div>
+            <div id="clock">00:00</div>
+        </div>
+
+        <div id="pos-view">
+            <div class="product-section">
+                <div class="category-tabs">
+                    <div class="tab active" onclick="filterCategory('all')">All</div>
+                    <div class="tab" onclick="filterCategory('drinks')">☕ Drinks</div>
+                    <div class="tab" onclick="filterCategory('food')">🍔 Food</div>
+                    <div class="tab" onclick="filterCategory('dessert')">🍰 Dessert</div>
+                </div>
+                <div class="product-grid" id="productGrid"></div>
+            </div>
+
+            <div class="cart-section">
+                <div style="padding: 20px; border-bottom: 1px solid #eee;">
+                    <h3>Current Order</h3>
+                </div>
+                <div class="cart-items" id="cartItems">
+                    <p style="text-align:center; color:#999;">Cart is empty</p>
+                </div>
+                <div class="cart-summary">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
+                        <span>Subtotal</span> <span id="subtotal">$0.00</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:1.2em;">
+                        <span>Total</span> <span id="total">$0.00</span>
+                    </div>
+                    <button class="checkout-btn" onclick="processCheckout()">✅ Complete Sale</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="admin-view">
+            <div class="dashboard-cards">
+                <div class="stat-card">
+                    <div>Total Sales Today</div>
+                    <div class="stat-number" id="stat-sales">$0.00</div>
+                </div>
+                <div class="stat-card">
+                    <div>Total Profit</div>
+                    <div class="stat-number" id="stat-profit" style="color: green;">$0.00</div>
+                </div>
+                <div class="stat-card">
+                    <div>Low Stock Items</div>
+                    <div class="stat-number" id="stat-low-stock" style="color: red;">0</div>
+                </div>
+            </div>
+
+            <div class="admin-panel-section">
+                <h3>➕ Add / Update Item</h3>
+                <div class="form-row">
+                    <input type="text" id="new-name" placeholder="Item Name (e.g., Cola)">
+                    <select id="new-cat">
+                        <option value="drinks">Drinks</option>
+                        <option value="food">Food</option>
+                        <option value="dessert">Dessert</option>
+                    </select>
+                    <input type="text" id="new-loc" placeholder="Location (e.g., Aisle 1)">
+                </div>
+                <div class="form-row">
+                    <input type="number" id="new-cost" placeholder="Buy Price ($)" step="0.01">
+                    <input type="number" id="new-price" placeholder="Sell Price ($)" step="0.01">
+                    <input type="number" id="new-stock" placeholder="Initial Stock">
+                    <button class="btn-add" onclick="addNewProduct()">Add Item</button>
+                </div>
+            </div>
+
+            <div class="admin-panel-section">
+                <h3>📦 Current Inventory</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Category</th>
+                            <th>Location</th>
+                            <th>Stock</th>
+                            <th>Buy $</th>
+                            <th>Sell $</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryTable"></tbody>
+                </table>
+            </div>
+            
+            <div class="admin-panel-section">
+                <h3>📄 Daily Sales Log</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Items</th>
+                            <th>Total Sale</th>
+                            <th>Profit</th>
+                        </tr>
+                    </thead>
+                    <tbody id="salesLogTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast">Action Completed</div>
+
+    <script>
+        /* --- DATA & STATE --- */
+        let products = [
+            { id: 1, name: "Espresso", category: "drinks", location: "Bar", stock: 50, cost: 1.00, price: 3.50 },
+            { id: 2, name: "Burger", category: "food", location: "Kitchen", stock: 20, cost: 5.00, price: 12.00 },
+            { id: 3, name: "Cheesecake", category: "dessert", location: "Fridge A", stock: 10, cost: 2.00, price: 6.00 },
+        ];
+
+        let cart = [];
+        let totalSales = 0;
+        let totalProfit = 0;
+        let salesLog = [];
+
+        /* --- INITIALIZATION --- */
+        function init() {
+            renderProducts('all');
+            renderInventoryTable();
+            updateStats();
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('clock').innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }, 1000);
+        }
+
+        /* --- POS FUNCTIONALITY --- */
+        function switchView(viewName) {
+            document.getElementById('pos-view').style.display = viewName === 'pos' ? 'flex' : 'none';
+            document.getElementById('admin-view').style.display = viewName === 'admin' ? 'flex' : 'none';
+            document.getElementById('btn-pos').classList.toggle('active', viewName === 'pos');
+            document.getElementById('btn-admin').classList.toggle('active', viewName === 'admin');
+        }
+
+        function renderProducts(filter) {
+            const grid = document.getElementById('productGrid');
+            grid.innerHTML = '';
+            const filtered = filter === 'all' ? products : products.filter(p => p.category === filter);
+
+            filtered.forEach(p => {
+                const isOutOfStock = p.stock <= 0;
+                const el = document.createElement('div');
+                el.className = `product-card ${isOutOfStock ? 'out-of-stock' : ''}`;
+                el.onclick = () => addToCart(p.id);
+                el.innerHTML = `
+                    <div class="stock-badge">${p.stock} left</div>
+                    <div style="font-size:30px; margin-bottom:10px;">${getIcon(p.category)}</div>
+                    <h4>${p.name}</h4>
+                    <div style="color: #666; font-size: 12px; margin-bottom: 5px;">Loc: ${p.location}</div>
+                    <span style="font-weight:bold; color:#3b82f6;">$${p.price.toFixed(2)}</span>
+                `;
+                grid.appendChild(el);
+            });
+        }
+
+        function getIcon(cat) {
+            if (cat === 'drinks') return '☕';
+            if (cat === 'food') return '🍔';
+            return '🍰';
+        }
+
+        function addToCart(id) {
+            const product = products.find(p => p.id === id);
+            
+            // check stock in cart vs actual stock
+            const cartItem = cart.find(i => i.id === id);
+            const currentQtyInCart = cartItem ? cartItem.qty : 0;
+
+            if (currentQtyInCart >= product.stock) {
+                showToast("Not enough stock!");
+                return;
+            }
+
+            if (cartItem) {
+                cartItem.qty++;
+            } else {
+                cart.push({ ...product, qty: 1 });
+            }
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cartItems');
+            container.innerHTML = '';
+            let subtotal = 0;
+
+            cart.forEach(item => {
+                subtotal += item.price * item.qty;
+                const div = document.createElement('div');
+                div.className = 'cart-item';
+                div.innerHTML = `
+                    <div>
+                        <strong>${item.name}</strong><br>
+                        <small>$${item.price.toFixed(2)} x ${item.qty}</small>
+                    </div>
+                    <div>$${(item.price * item.qty).toFixed(2)}</div>
+                `;
+                container.appendChild(div);
+            });
+
+            document.getElementById('subtotal').innerText = `$${subtotal.toFixed(2)}`;
+            document.getElementById('total').innerText = `$${subtotal.toFixed(2)}`;
+        }
+
+        function processCheckout() {
+            if (cart.length === 0) return alert("Cart is empty");
+
+            let saleProfit = 0;
+            let saleTotal = 0;
+            let itemNames = [];
+
+            // Update Stock and Calculate Profit
+            cart.forEach(cartItem => {
+                const product = products.find(p => p.id === cartItem.id);
+                if (product) {
+                    product.stock -= cartItem.qty;
+                    saleTotal += (product.price * cartItem.qty);
+                    saleProfit += ((product.price - product.cost) * cartItem.qty);
+                    itemNames.push(`${cartItem.qty}x ${product.name}`);
+                }
+            });
+
+            // Log Sale
+            totalSales += saleTotal;
+            totalProfit += saleProfit;
+            salesLog.unshift({
+                time: new Date().toLocaleTimeString(),
+                items: itemNames.join(', '),
+                total: saleTotal,
+                profit: saleProfit
+            });
+
+            cart = [];
+            renderCart();
+            renderProducts('all'); // Refresh UI for stock
+            renderInventoryTable(); // Refresh Admin UI
+            renderSalesLog();
+            updateStats();
+            showToast("Sale Completed!");
+        }
+
+        /* --- ADMIN FUNCTIONALITY --- */
+        function addNewProduct() {
+            const name = document.getElementById('new-name').value;
+            const cat = document.getElementById('new-cat').value;
+            const loc = document.getElementById('new-loc').value;
+            const cost = parseFloat(document.getElementById('new-cost').value);
+            const price = parseFloat(document.getElementById('new-price').value);
+            const stock = parseInt(document.getElementById('new-stock').value);
+
+            if (!name || !cost || !price || !stock) return alert("Please fill all fields");
+
+            const newId = products.length > 0 ? Math.max(...products.map(p => p.id)) + 1 : 1;
+            products.push({ id: newId, name, category: cat, location: loc, stock, cost, price });
+            
+            // Clear inputs
+            document.getElementById('new-name').value = '';
+            document.getElementById('new-loc').value = '';
+            document.getElementById('new-cost').value = '';
+            document.getElementById('new-price').value = '';
+            document.getElementById('new-stock').value = '';
+
+            renderInventoryTable();
+            renderProducts('all');
+            updateStats();
+            showToast("Item Added");
+        }
+
+        function removeProduct(id) {
+            if(confirm("Delete this item?")) {
+                products = products.filter(p => p.id !== id);
+                renderInventoryTable();
+                renderProducts('all');
+                updateStats();
+            }
+        }
+
+        function renderInventoryTable() {
+            const tbody = document.getElementById('inventoryTable');
+            tbody.innerHTML = '';
+            products.forEach(p => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${p.id}</td>
+                    <td>${p.name}</td>
+                    <td>${p.category}</td>
+                    <td>${p.location}</td>
+                    <td>${p.stock}</td>
+                    <td>$${p.cost.toFixed(2)}</td>
+                    <td>$${p.price.toFixed(2)}</td>
+                    <td><button class="btn-delete" onclick="removeProduct(${p.id})">Del</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        
+        function renderSalesLog() {
+            const tbody = document.getElementById('salesLogTable');
+            tbody.innerHTML = '';
+            salesLog.forEach(log => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${log.time}</td>
+                    <td>${log.items}</td>
+                    <td>$${log.total.toFixed(2)}</td>
+                    <td style="color:green;">+$${log.profit.toFixed(2)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateStats() {
+            document.getElementById('stat-sales').innerText = `$${totalSales.toFixed(2)}`;
+            document.getElementById('stat-profit').innerText = `$${totalProfit.toFixed(2)}`;
+            
+            const lowStockCount = products.filter(p => p.stock < 5).length;
+            document.getElementById('stat-low-stock').innerText = lowStockCount;
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById("toast");
+            t.innerText = msg;
+            t.className = "show";
+            setTimeout(() => { t.className = t.className.replace("show", ""); }, 3000);
+        }
+
+        function filterCategory(cat) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            renderProducts(cat);
+        }
+
+        init();
+    </script>
+</body>
+</html>
